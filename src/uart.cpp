@@ -15,7 +15,9 @@ void uart::init(uint32_t baudrate){
 
     USART1->CR1 = 0UL;
     USART1->BRR = 72000000 / baudrate;
-    USART1->CR1 |= USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
+    USART1->CR1 |= USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_UE;
+    NVIC_SetPriority(USART1_IRQn, 2U);
+    NVIC_EnableIRQ(USART1_IRQn);
 }
 
 void uart::writeByte(uint8_t byte){
@@ -60,22 +62,61 @@ void uart::writeInt(int32_t val){
 }
 
 bool uart::available(){
-    if((USART1->ISR & USART_ISR_RXNE) != 0U){
-        return true;
-    }
-    else{
-        return false;
+    return !buff.isEmpty();
+}
+
+bool uart::lineReady(){
+    return lineFlag;
+}
+
+void uart::read(RingBuffer& str){
+    if(!buff.isEmpty()){
+        uint8_t tmp = 0U;
+        while(buff.pop(tmp)) str.push(tmp);
+        lineFlag = false;
     }
 }
 
-bool uart::readByte(uint8_t& byte){
-    if((USART1->ISR  & USART_ISR_ORE) != 0U) USART1->ICR = USART_ICR_ORECF;
-    if((USART1->ISR & USART_ISR_RXNE) != 0U){
-        byte = static_cast<uint8_t>(USART1->RDR);
-        return true;
+int32_t uart::parseInt(){
+    if(buff.isEmpty()){
+        lineFlag = false;
+        return 0;
     }
-    else{
-        return false;
+    uint8_t tmp = 0U;
+    bool neg_flag = false;
+    for(size_t i = 0U; i<64; i++){
+        if(!buff.pop(tmp)){
+            lineFlag = false;
+            return 0;
+        }
+        if(static_cast<char>(tmp) == '-'){
+            neg_flag = true;
+            if(!buff.pop(tmp)){
+                lineFlag = 0;
+                return 0;
+            }
+            break;
+        }
+        if((tmp > 47U) && (tmp < 58)) break;
+    }
+    int32_t res = 0;
+    res = res * 10 + (tmp - '0');
+    while(buff.pop(tmp)){
+        if(!((tmp > 47U) && (tmp < 58))) break;
+        res = res*10 + (tmp - '0');
+    }
+    buff.clear();
+    lineFlag = false;
+    if(neg_flag) res = - res;
+    return res;
+}
+
+extern "C" void USART1_IRQHandler(void){
+    if((USART1->ISR & USART_ISR_ORE) != 0U) USART1->ICR = USART_ICR_ORECF;
+    if((USART1->ISR & USART_ISR_RXNE) != 0U){
+        uint8_t tmp = static_cast<uint8_t>(USART1->RDR);
+        uart::buff.push(tmp);
+        if(tmp == '\n') uart::lineFlag = true;
     }
 }
 

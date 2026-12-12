@@ -3,6 +3,7 @@
 #include "timer.h"
 #include "uart.h"
 #include "i2c.h"
+#include "ring_buffer.h"
 
 int main() {
     __enable_irq();
@@ -15,33 +16,23 @@ int main() {
     tim::init_72MHz();
     tim::init();
     tim::enable();
-    uint32_t cou = 0U;
+//    uint32_t cou = 0U;
 
     uart::init();
-    i2c::init();
-    tim::delay(100);
-    mpu::init();
-    mpu::RawImuData data{};
+//    i2c::init();
+//    tim::delay(100);
+//    mpu::init();
+//    mpu::RawImuData data{};
+    
+    int32_t tmp = 0;
 
     while(1){
-        if((tim::millis() - cou) >= 500U){
-            cou = tim::millis();
-            mpu::readRaw(data);
-            uart::writeInt(static_cast<int32_t>(data.ax));
-            uart::write(" | ");
-            uart::writeInt(static_cast<int32_t>(data.ay));
-            uart::write(" | ");
-            uart::writeInt(static_cast<int32_t>(data.az));
-            uart::write(" | ");
-            uart::writeInt(static_cast<int32_t>(data.temp));
-            uart::write(" | ");
-            uart::writeInt(static_cast<int32_t>(data.gx));
-            uart::write(" | ");
-            uart::writeInt(static_cast<int32_t>(data.gy));
-            uart::write(" | ");
-            uart::writeInt(static_cast<int32_t>(data.gz));
+        if(uart::lineReady()){
+            tmp = uart::parseInt();
+            uart::writeInt(tmp+111);
             uart::write("\n");
         }
+        tim::delay(100);
     }
 }
 
